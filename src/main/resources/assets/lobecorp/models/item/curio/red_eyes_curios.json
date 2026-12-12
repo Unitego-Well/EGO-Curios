@@ -1,6 +1,6 @@
 {
   "parent": "minecraft:item/generated",
   "textures": {
-    "layer0": "lobecorp:item/curio/red_eyes_curios"
+    "layer0": "minecraft:item/amethyst_shard"
   }
 }

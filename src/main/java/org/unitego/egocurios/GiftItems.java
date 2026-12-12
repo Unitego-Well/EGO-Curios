@@ -6,10 +6,12 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.common.NeoForgeMod;
+import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import org.unitego.seedoflight.api.combat.CombatAttributes;
 import top.theillusivec4.curios.api.CurioAttributeModifiers;
@@ -93,6 +95,11 @@ final class GiftItems {
 		gift("through_the_dark_twilight", 7, 7, 7, 7);
 		gift("paradise_lost", 10, 10, 0, 10);
 		ITEMS.register(bus);
+		bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
+			if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
+				for (var item : ITEMS.getEntries()) event.accept(item.get());
+			}
+		});
 	}
 
 	private static void gift(String name, int fortitude, int prudence, int temperance, int justice) {
