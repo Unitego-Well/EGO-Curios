@@ -11,6 +11,7 @@ import net.minecraft.world.item.Items;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.unitego.seedoflight.api.combat.EquipmentDamageEvent;
 import org.unitego.seedoflight.api.combat.ResourceDamageEvent;
 import org.unitego.seedoflight.api.containment.FacilityService.Assignment;
@@ -22,6 +23,7 @@ import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -102,7 +104,11 @@ class GiftItemsTest {
 			assertEquals(10, EquipmentDamageEvent.apply(wearer, held, 10));
 			api.when(() -> CuriosApi.getCuriosInventory(wearer)).thenReturn(Optional.of(inventory));
 			assertEquals(10, EquipmentDamageEvent.apply(wearer, held, 10));
-			when(inventory.isEquipped(charm)).thenReturn(true);
+			var gift = new ItemStack(Holder.direct(charm, DataComponentMap.EMPTY));
+			when(inventory.isEquipped(ArgumentMatchers.<Predicate<ItemStack>>any())).thenAnswer(call -> {
+				Predicate<ItemStack> predicate = call.getArgument(0);
+				return predicate.test(gift);
+			});
 			assertEquals(weapon.isPresent() ? 13 : 10, EquipmentDamageEvent.apply(wearer, held, 10));
 			var other = new ItemStack(Holder.direct(Items.IRON_SWORD, DataComponentMap.EMPTY));
 			assertEquals(10, EquipmentDamageEvent.apply(wearer, other, 10));

@@ -38,9 +38,9 @@ public final class EgoCurios {
 
 	private static void modifyDamage(EquipmentDamageEvent event) {
 		if (!event.family().equals(MAGIC_BULLET)) return;
-		var charm = BuiltInRegistries.ITEM.getOptional(CHARM);
-		if (charm.isPresent() && CuriosApi.getCuriosInventory(event.wearer())
-				.filter(inventory -> inventory.isEquipped(charm.get())).isPresent()) {
+		var charm = BuiltInRegistries.ITEM.getOptional(CHARM).orElse(null);
+		if (charm != null && CuriosApi.getCuriosInventory(event.wearer())
+				.filter(inventory -> inventory.isEquipped(stack -> stack.getItem() == charm)).isPresent()) {
 			event.setAmount(event.amount() + 3);
 		}
 	}
