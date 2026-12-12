@@ -1,0 +1,159 @@
+package org.unitego.egocurios;
+
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.fml.ModList;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
+import org.unitego.seedoflight.api.combat.CombatAttributes;
+import org.unitego.seedoflight.api.combat.EquipmentDamageEvent;
+import org.unitego.seedoflight.api.combat.ResourceDamageEvent;
+import org.unitego.seedoflight.api.containment.WorkModifiersEvent;
+import top.theillusivec4.curios.api.CuriosApi;
+import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
+
+import static org.unitego.egocurios.GiftItems.*;
+
+final class GiftEffects {
+	private static final boolean GEAR = ModList.get().isLoaded("ego_equipment");
+	private static final Identifier ONE_SIN = id("one_sin_and_hundreds_of_good_deeds");
+	private static final Identifier TEDDY = id("happy_teddy_bear");
+	private static final Identifier INSTINCT = id("instinct");
+	private static final Identifier INSIGHT = id("insight");
+	private static final Identifier REPRESSION = id("repression");
+	private static final Identifier SANGUINE_WEAPON = id("sanguine_desire_weapon");
+	private static final Identifier PINK_WEAPON = id("pink_weapon");
+	private static final Identifier COMPREHENSION_HE = id("comprehension_he_weapon");
+	private static final Identifier COMPREHENSION_TETH = id("comprehension_teth_weapon");
+	private static final Identifier STEM_WEAPON = id("green_stem_weapon");
+	private static final Identifier DA_CAPO_SUIT = id("da_capo_suit");
+	private static final Identifier NOISE_SUIT = id("noise_suit");
+	private static final Identifier PINK_SUIT = id("pink_suit");
+	private static final AttributeModifier HARMONY_SPEED = attribute("harmony_speed", 0.10);
+	private static final AttributeModifier SANGUINE_SPEED = attribute("equipment/sanguine_speed", 0.10);
+	private static final AttributeModifier NOISE_SPEED = attribute("equipment/noise_speed", 0.10);
+	private static final AttributeModifier NOISE_SPIRIT = attribute("equipment/noise_spirit", -10);
+	private static final String HARMONY_UNTIL = "ego_curios:harmony_until";
+
+	private static Identifier id(String path) { return Identifier.fromNamespaceAndPath("lobecorp", path); }
+	private static AttributeModifier attribute(String path, double amount) {
+		return new AttributeModifier(id(path), amount, AttributeModifier.Operation.ADD_VALUE);
+	}
+
+	static void init() {
+		NeoForge.EVENT_BUS.addListener(GiftEffects::work);
+		NeoForge.EVENT_BUS.addListener(GiftEffects::resource);
+		NeoForge.EVENT_BUS.addListener(GiftEffects::damage);
+		NeoForge.EVENT_BUS.addListener(GiftEffects::heal);
+		if (GEAR) NeoForge.EVENT_BUS.addListener(GiftEffects::weapon);
+	}
+
+	private static boolean worn(ICuriosItemHandler slots, Identifier id) {
+		return GEAR && BuiltInRegistries.ITEM.getOptional(id).filter(slots::isEquipped).isPresent();
+	}
+
+	private static boolean holding(LivingEntity wearer, Identifier id) {
+		return GEAR && BuiltInRegistries.ITEM.getOptional(id).filter(item -> wearer.getMainHandItem().is(item)).isPresent();
+	}
+
+	private static void work(WorkModifiersEvent event) {
+		var slots = CuriosApi.getCuriosInventory(event.worker()).orElse(null);
+		if (slots == null) return;
+		var job = event.assignment();
+		if (ONE_SIN.equals(job.species()) && slots.isEquipped(PENITENCE.get())) event.add(0, 10);
+		if (TEDDY.equals(job.species()) && slots.isEquipped(BEAR.get())) event.add(0, 10);
+		if (INSIGHT.equals(job.workType()) && slots.isEquipped(GRINDER.get())) event.add(0, 3);
+		if (REPRESSION.equals(job.workType()) && slots.isEquipped(JUSTITIA.get())) event.add(0, 6);
+		if (INSTINCT.equals(job.workType()) && slots.isEquipped(GOLD.get())) event.add(0, 6);
+		if (slots.isEquipped(SANGUINE.get()) && holding(event.worker(), SANGUINE_WEAPON)) event.add(-10, -10);
+	}
+
+	private static void weapon(EquipmentDamageEvent event) {
+		var type = event.family();
+		boolean eye = COMPREHENSION_HE.equals(type) || COMPREHENSION_TETH.equals(type);
+		if (!eye && !STEM_WEAPON.equals(type) && !PINK_WEAPON.equals(type)) return;
+		var slots = CuriosApi.getCuriosInventory(event.wearer()).orElse(null);
+		if (slots == null) return;
+		if (eye && slots.isEquipped(EYE.get())) {
+			var hand = event.wearer().getMainHandItem();
+			if (event.weapon() == hand || event.weapon() != event.wearer().getOffhandItem()
+					&& ItemStack.isSameItemSameComponents(event.weapon(), hand)) event.setAmount(event.amount() * 1.05F);
+		} else if (STEM_WEAPON.equals(type) && slots.isEquipped(STEM.get())) event.setAmount(event.amount() + 5);
+		else if (PINK_WEAPON.equals(type) && slots.isEquipped(PINK.get()) && worn(slots, PINK_SUIT)) event.setAmount(event.amount() * 1.15F);
+	}
+
+	private static void damage(LivingDamageEvent.Pre event) {
+		var wearer = event.getEntity();
+		float amount = event.getNewDamage();
+		if (amount > 0 && amount < wearer.getHealth() && CuriosApi.getCuriosInventory(wearer)
+				.filter(slots -> slots.isEquipped(DISCORD.get())).isPresent() && wearer.getRandom().nextFloat() < 0.08F) {
+			event.setNewDamage(0);
+		}
+	}
+
+	private static void heal(LivingHealEvent event) {
+		if (!event.getEntity().level().isClientSide() && CuriosApi.getCuriosInventory(event.getEntity())
+				.filter(slots -> slots.isEquipped(MIMICRY.get())).isPresent()) event.setAmount(event.getAmount() * 1.05F);
+	}
+
+	private static void resource(ResourceDamageEvent event) {
+		var wearer = event.target();
+		var slots = CuriosApi.getCuriosInventory(wearer).orElse(null);
+		if (slots == null || event.damage() <= 0) return;
+		boolean spirit = event.resource() == ResourceDamageEvent.Resource.SPIRIT;
+		if (spirit && slots.isEquipped(DA_CAPO.get()) && worn(slots, DA_CAPO_SUIT)) {
+			event.setDamage(-event.damage());
+			return;
+		}
+		if (spirit && slots.isEquipped(SYRINX.get())) event.setDamage(event.damage() * 0.95F);
+		if (event.damage() < event.current() && slots.isEquipped(DISCORD.get()) && wearer.getRandom().nextFloat() < 0.08F) {
+			event.setDamage(0);
+			return;
+		}
+		if (spirit && event.current() > 0 && slots.isEquipped(HARMONY.get())) {
+			event.setDamage(event.damage() - Math.min(event.current(), event.damage()) * 0.2F);
+			wearer.getPersistentData().putLong(HARMONY_UNTIL, wearer.level().getGameTime() + 60);
+			apply(wearer, Attributes.ATTACK_SPEED, HARMONY_SPEED, true);
+		}
+	}
+
+	static void tick(SlotContext context, ItemStack stack, boolean removed) {
+		var wearer = context.entity();
+		if (stack.is(GALAXY.get())) {
+			var state = wearer.getPersistentData();
+			var key = "ego_curios:heal/" + context.identifier() + "/" + context.index();
+			if (removed || !wearer.isAlive() || wearer.getHealth() >= wearer.getMaxHealth()) state.remove(key);
+			else if (state.getIntOr(key, 0) >= 99) {
+				state.remove(key);
+				wearer.heal(1);
+			} else state.putInt(key, state.getIntOr(key, 0) + 1);
+		} else if (stack.is(HARMONY.get())) {
+			var state = wearer.getPersistentData();
+			if (removed || state.getLongOr(HARMONY_UNTIL, 0) <= wearer.level().getGameTime()) {
+				apply(wearer, Attributes.ATTACK_SPEED, HARMONY_SPEED, false);
+				state.remove(HARMONY_UNTIL);
+			}
+		} else if (stack.is(SANGUINE.get())) {
+			apply(wearer, Attributes.ATTACK_SPEED, SANGUINE_SPEED, !removed && holding(wearer, SANGUINE_WEAPON));
+		} else if (stack.is(NOISE.get())) {
+			boolean paired = !removed && CuriosApi.getCuriosInventory(wearer).filter(slots -> worn(slots, NOISE_SUIT)).isPresent();
+			apply(wearer, Attributes.ATTACK_SPEED, NOISE_SPEED, paired);
+			apply(wearer, CombatAttributes.MAX_RATIONALITY, NOISE_SPIRIT, paired);
+		}
+	}
+
+	private static void apply(LivingEntity wearer, Holder<Attribute> type, AttributeModifier modifier, boolean active) {
+		var value = wearer.getAttribute(type);
+		if (value == null || value.hasModifier(modifier.id()) == active) return;
+		if (active) value.addOrUpdateTransientModifier(modifier);
+		else value.removeModifier(modifier.id());
+	}
+}

@@ -11,12 +11,16 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import org.junit.jupiter.api.Test;
 import org.unitego.seedoflight.api.combat.EquipmentDamageEvent;
+import org.unitego.seedoflight.api.combat.ResourceDamageEvent;
+import org.unitego.seedoflight.api.containment.FacilityService.Assignment;
 import org.unitego.seedoflight.api.containment.GatherWorkRewardsEvent;
+import org.unitego.seedoflight.api.containment.WorkModifiersEvent;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -35,6 +39,30 @@ class GiftItemsTest {
 		assertInstanceOf(ICurioItem.class, items.getOptional(Identifier.parse("lobecorp:magic_bullet_curios")).orElseThrow());
 		assertEquals(72, items.keySet().stream().filter(id -> id.getNamespace().equals("lobecorp") && id.getPath().endsWith("_curios")).count());
 		assertTrue(NeoForge.EVENT_BUS.post(new GatherWorkRewardsEvent()).defaults().isEmpty());
+	}
+
+	@Test
+	void workAndSpiritEffectsRequireTheMatchingContextWithoutContainment() {
+		var wearer = mock(LivingEntity.class);
+		var inventory = mock(ICuriosItemHandler.class);
+		var job = new Assignment(UUID.randomUUID(), UUID.randomUUID(), 1, Identifier.parse("lobecorp:happy_teddy_bear"), Identifier.parse("lobecorp:instinct"));
+		try (var api = mockStatic(CuriosApi.class)) {
+			api.when(() -> CuriosApi.getCuriosInventory(wearer)).thenReturn(Optional.of(inventory));
+			var bear = GiftItems.BEAR.get();
+			var gold = GiftItems.GOLD.get();
+			var grinder = GiftItems.GRINDER.get();
+			var syrinx = GiftItems.SYRINX.get();
+			when(inventory.isEquipped(bear)).thenReturn(true);
+			when(inventory.isEquipped(gold)).thenReturn(true);
+			when(inventory.isEquipped(grinder)).thenReturn(true);
+			when(inventory.isEquipped(syrinx)).thenReturn(true);
+			var stats = NeoForge.EVENT_BUS.post(new WorkModifiersEvent(wearer, job));
+			assertEquals(16, stats.success());
+			assertEquals(0, stats.speed());
+			assertEquals(9.5F, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, ResourceDamageEvent.Resource.SPIRIT, 20, 10)).damage());
+			assertEquals(10F, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, ResourceDamageEvent.Resource.SOUL, 20, 10)).damage());
+			assertThrows(IllegalArgumentException.class, () -> stats.add(Double.NaN, 0));
+		}
 	}
 
 	@Test

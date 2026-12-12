@@ -20,7 +20,10 @@ public final class EgoCurios {
 	private static final Identifier CHARM = Identifier.fromNamespaceAndPath("lobecorp", "magic_bullet_curios");
 
 	public EgoCurios(IEventBus bus) {
-		if (!ModList.get().isLoaded("lobecorp")) GiftItems.init(bus);
+		if (!ModList.get().isLoaded("lobecorp")) {
+			GiftItems.init(bus);
+			GiftEffects.init();
+		}
 		NeoForge.EVENT_BUS.addListener(EgoCurios::gifts);
 		if (ModList.get().isLoaded("ego_equipment")) NeoForge.EVENT_BUS.addListener(EgoCurios::modifyDamage);
 	}
