@@ -126,6 +126,10 @@ final class GiftEffects {
 	}
 
 	static void tick(SlotContext context, ItemStack stack, boolean removed) {
+		if (stack.is(BACK.get())) {
+			BackCompanion.update(context, stack, removed);
+			return;
+		}
 		var wearer = context.entity();
 		if (stack.is(GALAXY.get())) {
 			var state = wearer.getPersistentData();

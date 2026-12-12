@@ -3,6 +3,9 @@ package org.unitego.egocurios;
 import com.geckolib.animatable.GeoItem;
 import com.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.geckolib.animatable.manager.AnimatableManager;
+import com.geckolib.animation.AnimationController;
+import com.geckolib.animation.RawAnimation;
+import com.geckolib.animation.object.PlayState;
 import com.geckolib.util.GeckoLibUtil;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
@@ -47,9 +50,10 @@ final class GiftItems {
 	static final DeferredItem<Gift> PARADISE = gift("paradise_lost", 10, 10, 0, 10);
 	static final DeferredItem<Gift> LOVE = gift("in_the_name_of_love_and_hate", 0, 0, 2, 4);
 	static final DeferredItem<Gift> MAGIC = gift("magic_bullet", -5, -5, 0, 10);
-	static final DeferredItem<Gift> BACK = gift("comprehension_back", 2, 2, 2, 2);
+	static final DeferredItem<Gift> BACK = ITEMS.registerItem("comprehension_back_curios", BackGift::new);
 
 	static void init(IEventBus bus) {
+		BackCompanion.init(bus);
 		gift("lamp", 3, 0, 3, 6);
 		gift("hornet", 2, 3, 0, 0);
 		gift("laetitia", 0, 4, 0, 0);
@@ -137,7 +141,21 @@ final class GiftItems {
 		}
 	}
 
-	static final class Gift extends Item implements ICurioItem, GeoItem {
+	private static final class BackGift extends Gift {
+		BackGift(Properties properties) {
+			super(properties, new Stats(2, 2, 2, 2, 2, 2, false));
+			GeoItem.registerSyncedAnimatable(this);
+		}
+
+		@Override public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+			var idle = RawAnimation.begin().thenLoop("idle");
+			controllers.add(new AnimationController<BackGift>("idle", 0, state -> state.setAndContinue(idle)));
+			for (var clip : BackCompanion.CLIPS) controllers.add(new AnimationController<BackGift>(clip, 0, state -> PlayState.STOP)
+					.triggerableAnim(clip, RawAnimation.begin().thenPlay(clip)));
+		}
+	}
+
+	static class Gift extends Item implements ICurioItem, GeoItem {
 		private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 		@Override public AnimatableInstanceCache getAnimatableInstanceCache() { return cache; }
 		@Override public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {}

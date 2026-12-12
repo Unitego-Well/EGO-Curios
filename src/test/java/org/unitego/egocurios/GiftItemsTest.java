@@ -4,6 +4,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -26,6 +27,28 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class GiftItemsTest {
+	@Test void backSlotsDoNotShareCooldownOrRepeatAContact() {
+		var left = new BackCompanion.Mount(1, true);
+		var right = new BackCompanion.Mount(2, false);
+		var random = RandomSource.create(83);
+		var target = UUID.randomUUID();
+		for (int tick = 0; tick < 3; tick++) {
+			int index = left.select(tick, random);
+			assertTrue(index >= 0);
+			assertTrue(BackCompanion.CLIPS.get(left.first + index).startsWith("left_"));
+			left.begin(index, tick, target);
+			assertNull(left.contact(index, tick + 10));
+			assertEquals(target, left.contact(index, tick + 11));
+			assertNull(left.contact(index, tick + 12));
+		}
+		assertEquals(-1, left.select(44, random));
+		assertTrue(left.select(45, random) >= 0);
+		int second = right.select(3, random);
+		assertTrue(BackCompanion.CLIPS.get(right.first + second).startsWith("right_"));
+		right.begin(second, 3, target);
+		assertNull(right.contact(second, 30));
+	}
+
 	@Test
 	void giftsAreIndependentFromWeaponsAndAbnormalities() {
 		var mods = ModList.get();
