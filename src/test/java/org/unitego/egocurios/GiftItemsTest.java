@@ -67,6 +67,7 @@ class GiftItemsTest {
 	@Test
 	void workAndSpiritEffectsRequireTheMatchingContextWithoutContainment() {
 		var wearer = mock(LivingEntity.class);
+		when(wearer.getMainHandItem()).thenReturn(ItemStack.EMPTY);
 		var inventory = mock(ICuriosItemHandler.class);
 		var job = new Assignment(UUID.randomUUID(), UUID.randomUUID(), 1, Identifier.parse("lobecorp:happy_teddy_bear"), Identifier.parse("lobecorp:instinct"));
 		try (var api = mockStatic(CuriosApi.class)) {
