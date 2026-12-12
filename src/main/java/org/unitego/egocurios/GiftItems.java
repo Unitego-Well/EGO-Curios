@@ -1,5 +1,9 @@
 package org.unitego.egocurios;
 
+import com.geckolib.animatable.GeoItem;
+import com.geckolib.animatable.instance.AnimatableInstanceCache;
+import com.geckolib.animatable.manager.AnimatableManager;
+import com.geckolib.util.GeckoLibUtil;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -40,7 +44,10 @@ final class GiftItems {
 	static final DeferredItem<Gift> GOLD = gift("gold_rush", 6, 0, 0, 0);
 	private static final DeferredItem<Gift> LAMENT = gift("solemn_lament", 2, 2, 2, 2);
 	private static final DeferredItem<Gift> TWILIGHT = gift("through_the_dark_twilight", 7, 7, 7, 7);
-	private static final DeferredItem<Gift> PARADISE = gift("paradise_lost", 10, 10, 0, 10);
+	static final DeferredItem<Gift> PARADISE = gift("paradise_lost", 10, 10, 0, 10);
+	static final DeferredItem<Gift> LOVE = gift("in_the_name_of_love_and_hate", 0, 0, 2, 4);
+	static final DeferredItem<Gift> MAGIC = gift("magic_bullet", -5, -5, 0, 10);
+	static final DeferredItem<Gift> BACK = gift("comprehension_back", 2, 2, 2, 2);
 
 	static void init(IEventBus bus) {
 		gift("lamp", 3, 0, 3, 6);
@@ -51,7 +58,6 @@ final class GiftItems {
 		gift("hypocrisy", 3, 3, 0, 0);
 		gift("adoration", 5, 10, -5, 6);
 		gift("standard_training_ego", 2, 2, 0, 0);
-		gift("in_the_name_of_love_and_hate", 0, 0, 2, 4);
 		gift("horn", 2, 2, 0, 0);
 		gift("christmas", -4, 8, 0, 6);
 		register("faint_aroma", new Stats(0, 0, 0, 2, 0, 0, false));
@@ -80,7 +86,6 @@ final class GiftItems {
 		gift("crimson_scar", 2, 0, 0, 4);
 		gift("fourth_match_flame", 4, 0, 0, 0);
 		gift("soda", 2, 0, 0, 0);
-		gift("magic_bullet", -5, -5, 0, 10);
 		gift("ecstasy", 5, 0, 0, 0);
 		gift("lantern", 0, 6, 0, 0);
 		gift("beak", 0, 0, 0, 2);
@@ -95,7 +100,6 @@ final class GiftItems {
 		gift("exuviae", 5, 2, 0, 0);
 		gift("gaze", 4, 0, 0, 0);
 		gift("wingbeat", 0, 0, 2, 0);
-		gift("comprehension_back", 2, 2, 2, 2);
 		ITEMS.register(bus);
 		bus.addListener((BuildCreativeModeTabContentsEvent event) -> {
 			if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
@@ -133,7 +137,10 @@ final class GiftItems {
 		}
 	}
 
-	static final class Gift extends Item implements ICurioItem {
+	static final class Gift extends Item implements ICurioItem, GeoItem {
+		private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
+		@Override public AnimatableInstanceCache getAnimatableInstanceCache() { return cache; }
+		@Override public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {}
 		private final CurioAttributeModifiers modifiers;
 		private final boolean mask;
 
