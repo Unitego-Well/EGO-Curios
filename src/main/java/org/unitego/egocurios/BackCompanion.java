@@ -18,7 +18,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
-import org.unitego.lobecorp.world.entity.combat.CombatData;
+import org.unitego.seedoflight.api.combat.CombatRelations;
 import org.unitego.seedoflight.api.combat.CombatResources;
 import org.unitego.seedoflight.api.containment.WorkRisk.Channel;
 import top.theillusivec4.curios.api.CuriosApi;
@@ -172,14 +172,14 @@ final class BackCompanion {
 	private static boolean valid(ServerPlayer owner, LivingEntity target) {
 		return target != null && target != owner && target.level() == owner.level() && target.isAlive() && !target.isSpectator()
 				&& owner.distanceToSqr(target) <= RANGE * RANGE && owner.canAttack(target) && !owner.isAlliedTo(target)
-				&& !CombatData.get(owner.level().getServer()).allied(owner.getUUID(), target.getUUID()) && owner.hasLineOfSight(target);
+				&& !CombatRelations.get(owner.level().getServer()).allied(owner.getUUID(), target.getUUID()) && owner.hasLineOfSight(target);
 	}
 
 	private static LivingEntity selectTarget(ServerPlayer owner) {
 		if (valid(owner, owner.getLastHurtByMob())) return owner.getLastHurtByMob();
 		if (valid(owner, owner.getLastHurtMob())) return owner.getLastHurtMob();
 		ServerLevel level = owner.level();
-		var relations = CombatData.get(level.getServer());
+		var relations = CombatRelations.get(level.getServer());
 		return level.getEntitiesOfClass(LivingEntity.class, owner.getBoundingBox().inflate(RANGE), entity ->
 				(entity instanceof Enemy || entity instanceof Mob mob && mob.getTarget() == owner
 						|| relations.enemies(owner.getUUID(), entity.getUUID())) && valid(owner, entity))

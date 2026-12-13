@@ -1,6 +1,6 @@
 # EGO-Curios
 
-Mod ID `ego_curios`。Minecraft 26.1.2、NeoForge 26.1.2.130、JDK 25。依赖 SeedOfLight 0.1.7（同级源码或 Maven Local）、Curios 15.0.0 和 GeckoLib 5.5.3。`./gradlew classes test` 校验独立注册，开发入口为 `runClient` 和 `runServer`。
+Mod ID `ego_curios`。Minecraft 26.1.2、NeoForge 26.1.2.130、JDK 25。依赖 SeedOfLight 0.1.8（同级源码或 Maven Local）、Curios 15.0.0 和 GeckoLib 5.5.3。`./gradlew classes test` 校验独立注册，开发入口为 `runClient` 和 `runServer`。
 
 独立注册 72 个饰品，保留原 ID、槽位、基础属性和末影面具标记。通过 `GatherWorkRewardsEvent` 提供礼物规则，未安装档案提供者时不生成内置奖励。魔弹联动只在装备模块存在、当前物品为魔弹武器且已佩戴魔弹饰品时生效一次，不导入装备模块实现。穿戴渲染另需 GeckoLib 5.5.3，使用魔弹、以爱与恨之名、失乐园和理解背部饰品的原模型。
 
