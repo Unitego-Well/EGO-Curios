@@ -24,6 +24,7 @@ import org.unitego.seedoflight.api.containment.WorkRisk.Channel;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -37,6 +38,8 @@ final class BackCompanion {
 	private static final DeferredRegister<AttachmentType<?>> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, "ego_curios");
 	private static final DeferredHolder<AttachmentType<?>, AttachmentType<BackCompanion>> STATE = TYPES.register(
 			"comprehension_back", () -> AttachmentType.builder(BackCompanion::new).build());
+	static final DeferredHolder<AttachmentType<?>, AttachmentType<List<BackMotion>>> MOTIONS = TYPES.register(
+			"back_motions", () -> AttachmentType.<List<BackMotion>>builder(() -> List.of()).sync(BackMotion.CODEC).build());
 	private final Map<Slot, Mount> mounts = new HashMap<>();
 	private long lastInput = Long.MIN_VALUE;
 
@@ -62,7 +65,8 @@ final class BackCompanion {
 		final long identity;
 		final int first;
 		final long[] ready = new long[3];
-		final UUID[] victims = new UUID[3];
+		final BackMotion[] motions = new BackMotion[3];
+		final boolean[] hit = new boolean[3];
 		long touched;
 
 		Mount(long identity, boolean left) {
@@ -79,17 +83,25 @@ final class BackCompanion {
 			return result;
 		}
 
-		void begin(int index, long now, UUID target) {
-			ready[index] = now + 45;
-			victims[index] = target;
+		void begin(int index, long now, int targetId, UUID target) {
+			ready[index] = now + BackMotion.DURATION + 20;
+			motions[index] = new BackMotion(identity, first + index, now, targetId, target);
+			hit[index] = false;
 		}
 
-		UUID contact(int index, long now) {
-			if (victims[index] == null || now < ready[index] - 34) return null;
-			var target = victims[index];
-			victims[index] = null;
-			return now < ready[index] - 20 ? target : null;
+		BackMotion contact(int index, long now) {
+			var motion = motions[index];
+			if (motion == null || hit[index] || motion.targetId() < 0) return null;
+			long age = now - motion.start();
+			return age >= BackMotion.FIRST && age <= BackMotion.LAST ? motion : null;
 		}
+	}
+
+	private void publish(ServerPlayer owner) {
+		var active = mounts.values().stream().flatMap(mount -> Arrays.stream(mount.motions))
+				.filter(motion -> motion != null).toList();
+		if (active.isEmpty()) owner.removeData(MOTIONS);
+		else owner.setData(MOTIONS, active);
 	}
 
 	static void update(SlotContext context, ItemStack stack, boolean removed) {
@@ -98,21 +110,31 @@ final class BackCompanion {
 		var key = new Slot(context.identifier(), context.index());
 		var state = owner.getData(STATE);
 		if (removed || !owner.isAlive() || owner.isSpectator()) {
-			state.mounts.remove(key);
+			if (state.mounts.remove(key) != null) state.publish(owner);
 			if (state.mounts.isEmpty()) owner.removeData(STATE);
 			return;
 		}
 		long now = level.getGameTime();
 		long identity = GeoItem.getOrAssignId(stack, level);
 		var mount = state.mounts.get(key);
-		if (mount == null || mount.identity != identity || now - mount.touched > 1) {
+		boolean replaced = mount != null && (mount.identity != identity || now - mount.touched > 1);
+		if (mount == null || replaced) {
 			mount = new Mount(identity, key.name.equals("ego_curios_left_back"));
 			state.mounts.put(key, mount);
+			if (replaced) state.publish(owner);
 		}
 		mount.touched = now;
-		for (int index = 0; index < mount.victims.length; index++) {
+		for (int index = 0; index < mount.motions.length; index++) {
+			if (mount.motions[index] == null) continue;
+			if (now >= mount.motions[index].start() + BackMotion.DURATION) {
+				mount.motions[index] = null;
+				state.publish(owner);
+				continue;
+			}
 			var target = mount.contact(index, now);
-			if (target != null && level.getEntity(target) instanceof LivingEntity victim && valid(owner, victim)) {
+			if (target != null && level.getEntity(target.target()) instanceof LivingEntity victim && valid(owner, victim)
+					&& target.touches((int) (now - target.start()), BackMotion.root(owner, owner.position()), victim.getBoundingBox())) {
+				mount.hit[index] = true;
 				float base = (float) owner.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.25F;
 				if (base <= 0) continue;
 				float amount = CombatResources.resolve(victim, Map.of(Channel.EROSION, base));
@@ -143,9 +165,8 @@ final class BackCompanion {
 		}
 		if (chosen == null) return;
 		var target = selectTarget(owner);
-		chosen.begin(index, now, target == null ? null : target.getUUID());
-		var clip = CLIPS.get(chosen.first + index);
-		GiftItems.BACK.get().triggerArmorAnim(owner, chosen.identity, clip, clip);
+		chosen.begin(index, now, target == null ? -1 : target.getId(), target == null ? owner.getUUID() : target.getUUID());
+		publish(owner);
 	}
 
 	private static boolean valid(ServerPlayer owner, LivingEntity target) {

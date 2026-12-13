@@ -5,7 +5,6 @@ import com.geckolib.animatable.instance.AnimatableInstanceCache;
 import com.geckolib.animatable.manager.AnimatableManager;
 import com.geckolib.animation.AnimationController;
 import com.geckolib.animation.RawAnimation;
-import com.geckolib.animation.object.PlayState;
 import com.geckolib.util.GeckoLibUtil;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.Identifier;
@@ -144,14 +143,11 @@ final class GiftItems {
 	private static final class BackGift extends Gift {
 		BackGift(Properties properties) {
 			super(properties, new Stats(2, 2, 2, 2, 2, 2, false));
-			GeoItem.registerSyncedAnimatable(this);
 		}
 
 		@Override public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
 			var idle = RawAnimation.begin().thenLoop("idle");
 			controllers.add(new AnimationController<BackGift>("idle", 0, state -> state.setAndContinue(idle)));
-			for (var clip : BackCompanion.CLIPS) controllers.add(new AnimationController<BackGift>(clip, 0, state -> PlayState.STOP)
-					.triggerableAnim(clip, RawAnimation.begin().thenPlay(clip)));
 		}
 	}
 

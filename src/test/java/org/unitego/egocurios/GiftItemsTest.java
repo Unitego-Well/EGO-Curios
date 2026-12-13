@@ -8,6 +8,8 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import org.junit.jupiter.api.Test;
@@ -17,6 +19,7 @@ import org.unitego.seedoflight.api.combat.ResourceDamageEvent;
 import org.unitego.seedoflight.api.containment.FacilityService.Assignment;
 import org.unitego.seedoflight.api.containment.GatherWorkRewardsEvent;
 import org.unitego.seedoflight.api.containment.WorkModifiersEvent;
+import org.unitego.seedoflight.api.transform.LcTransform;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
@@ -38,17 +41,32 @@ class GiftItemsTest {
 			int index = left.select(tick, random);
 			assertTrue(index >= 0);
 			assertTrue(BackCompanion.CLIPS.get(left.first + index).startsWith("left_"));
-			left.begin(index, tick, target);
-			assertNull(left.contact(index, tick + 10));
-			assertEquals(target, left.contact(index, tick + 11));
-			assertNull(left.contact(index, tick + 12));
+			left.begin(index, tick, 9, target);
+			assertNull(left.contact(index, tick + 11));
+			assertEquals(target, left.contact(index, tick + 12).target());
+			assertEquals(target, left.contact(index, tick + 15).target());
+			assertNull(left.contact(index, tick + 16));
+			left.hit[index] = true;
+			assertNull(left.contact(index, tick + 13));
 		}
 		assertEquals(-1, left.select(44, random));
 		assertTrue(left.select(45, random) >= 0);
 		int second = right.select(3, random);
 		assertTrue(BackCompanion.CLIPS.get(right.first + second).startsWith("right_"));
-		right.begin(second, 3, target);
+		right.begin(second, 3, 9, target);
 		assertNull(right.contact(second, 30));
+	}
+
+	@Test void allSixAnimatedTipsReachOnlyInsideTheContactWindow() {
+		var root = LcTransform.identity();
+		var bounds = AABB.ofSize(new Vec3(0, 1, 2), 0.6, 1.8, 0.6);
+		for (int index = 0; index < BackCompanion.CLIPS.size(); index++) {
+			var motion = new BackMotion(1, index, 0, 4, UUID.randomUUID());
+			assertFalse(motion.touches(11, root, bounds));
+			assertTrue(motion.touches(12, root, bounds), () -> motion + " tip=" + motion.tip(12, root, bounds.getCenter()));
+			assertFalse(motion.touches(14, root, bounds.move(0, 0, 4)));
+			assertFalse(motion.touches(16, root, bounds));
+		}
 	}
 
 	@Test

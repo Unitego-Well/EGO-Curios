@@ -22,7 +22,7 @@ public final class GiftRenderers {
 		if (!event.isAttack() || event.isCanceled() || ModList.get().isLoaded("lobecorp")) return;
 		var game = Minecraft.getInstance();
 		if (game.player == null || game.player.isSpectator() || game.hitResult == null || game.hitResult.getType() == HitResult.Type.BLOCK) return;
-		if (CuriosApi.getCuriosInventory(game.player).filter(slots -> slots.isEquipped(GiftItems.BACK.get())).isPresent()) {
+		if (CuriosApi.getCuriosInventory(game.player).filter(slots -> slots.isEquipped(stack -> stack.is(GiftItems.BACK.get()))).isPresent()) {
 			ClientPacketDistributor.sendToServer(BackCompanion.Attack.REQUEST);
 		}
 	}
@@ -34,7 +34,9 @@ public final class GiftRenderers {
 				var item = holder.get();
 				var model = holder.getId().withPrefix("curio/");
 				var slots = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST);
-				ICurioRenderer.register(item, () -> new WearableRenderer<>(item, model, slots));
+				if (holder == GiftItems.BACK) {
+					ICurioRenderer.register(item, () -> new WearableRenderer<>(item, model, List.of(EquipmentSlot.CHEST), BackMotion::render));
+				} else ICurioRenderer.register(item, () -> new WearableRenderer<>(item, model, slots));
 			}
 		});
 	}
