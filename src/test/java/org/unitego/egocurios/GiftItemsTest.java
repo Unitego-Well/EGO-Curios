@@ -3,7 +3,12 @@ package org.unitego.egocurios;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
@@ -14,7 +19,11 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
+import org.unitego.seedoflight.api.combat.CombatAttachments;
+import org.unitego.seedoflight.api.combat.CombatAttributes;
+import org.unitego.seedoflight.api.combat.CombatResources;
 import org.unitego.seedoflight.api.combat.EquipmentDamageEvent;
+import org.unitego.seedoflight.api.containment.WorkRisk.Channel;
 import org.unitego.seedoflight.api.combat.ResourceDamageEvent;
 import org.unitego.seedoflight.api.containment.FacilityService.Assignment;
 import org.unitego.seedoflight.api.containment.GatherWorkRewardsEvent;
@@ -24,6 +33,7 @@ import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -32,6 +42,64 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class GiftItemsTest {
+	@Test void discordRollsOnlyAboveThePanicFloorAndBeforeSoulDepletion() {
+		var wearer = mock(LivingEntity.class);
+		var state = new CompoundTag();
+		var random = mock(RandomSource.class);
+		when(wearer.getRandom()).thenReturn(random);
+		when(wearer.getAttributeValue(CombatAttributes.MAX_RATIONALITY)).thenReturn(20D);
+		when(wearer.getExistingDataOrNull(CombatAttachments.BREAK)).thenReturn(state);
+		var inventory = mock(ICuriosItemHandler.class);
+		when(inventory.isEquipped(GiftItems.DISCORD.get())).thenReturn(true);
+		var spirit = ResourceDamageEvent.Resource.SPIRIT;
+		var soul = ResourceDamageEvent.Resource.SOUL;
+		try (var api = mockStatic(CuriosApi.class)) {
+			api.when(() -> CuriosApi.getCuriosInventory(wearer)).thenReturn(Optional.of(inventory));
+			assertEquals(0, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, -10, 9)).damage());
+			assertEquals(10, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, -10, 10)).damage());
+			state.putBoolean("panic_broken", true);
+			assertEquals(1, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, -10, 1)).damage());
+			assertEquals(5, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, soul, 5, 5)).damage());
+			assertEquals(0, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, soul, 5, 4)).damage());
+			verify(random, times(2)).nextFloat();
+		}
+	}
+
+	@Test void harmonyRefundIsBasedOnClampedLossEvenBelowZero() {
+		var wearer = mock(LivingEntity.class);
+		var inventory = mock(ICuriosItemHandler.class);
+		var level = mock(ServerLevel.class);
+		var data = new CompoundTag();
+		var speed = new AttributeInstance(Attributes.ATTACK_SPEED, ignored -> {});
+		var maximum = new AttributeInstance(CombatAttributes.MAX_RATIONALITY, ignored -> {});
+		when(wearer.level()).thenReturn(level);
+		doReturn(EntityType.COW).when(wearer).getType();
+		when(wearer.getMainHandItem()).thenReturn(ItemStack.EMPTY);
+		when(wearer.isAlive()).thenReturn(true);
+		when(wearer.getPersistentData()).thenReturn(data);
+		when(wearer.getAttribute(Attributes.ATTACK_SPEED)).thenReturn(speed);
+		when(wearer.getAttribute(CombatAttributes.MAX_RATIONALITY)).thenReturn(maximum);
+		when(wearer.getAttributeValue(CombatAttributes.MAX_RATIONALITY)).thenReturn(20D);
+		when(wearer.getAttributeValue(CombatAttributes.SPIRIT)).thenReturn(1D);
+		when(inventory.isEquipped(GiftItems.HARMONY.get())).thenReturn(true);
+		try (var api = mockStatic(CuriosApi.class)) {
+			api.when(() -> CuriosApi.getCuriosInventory(wearer)).thenReturn(Optional.of(inventory));
+			data.putFloat("containment:rationality", -15);
+			CombatResources.resolve(wearer, Map.of(Channel.SPIRIT, 100F));
+			assertEquals(-19, CombatResources.balance(wearer, ResourceDamageEvent.Resource.SPIRIT));
+			assertEquals(speed.getBaseValue() + 0.1, speed.getValue(), 1e-6);
+			CombatResources.restore(wearer, ResourceDamageEvent.Resource.SPIRIT, 4);
+			assertEquals(-15, CombatResources.balance(wearer, ResourceDamageEvent.Resource.SPIRIT));
+			var weapon = BuiltInRegistries.ITEM.getOptional(Identifier.parse("lobecorp:censored_weapon"));
+			if (weapon.isPresent()) {
+				var held = new ItemStack(Holder.direct(weapon.get(), DataComponentMap.EMPTY));
+				when(wearer.getMainHandItem()).thenReturn(held);
+				CombatResources.resolve(wearer, Map.of(Channel.SPIRIT, 100F));
+				assertEquals(-17, CombatResources.balance(wearer, ResourceDamageEvent.Resource.SPIRIT));
+			}
+		}
+	}
+
 	@Test void backSlotsDoNotShareCooldownOrRepeatAContact() {
 		var left = new BackCompanion.Mount(1, true);
 		var right = new BackCompanion.Mount(2, false);

@@ -12,7 +12,9 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
+import org.unitego.seedoflight.api.combat.CombatAttachments;
 import org.unitego.seedoflight.api.combat.CombatAttributes;
+import org.unitego.seedoflight.api.combat.CombatResources;
 import org.unitego.seedoflight.api.combat.EquipmentDamageEvent;
 import org.unitego.seedoflight.api.combat.ResourceDamageEvent;
 import org.unitego.seedoflight.api.containment.WorkModifiersEvent;
@@ -51,6 +53,7 @@ final class GiftEffects {
 	static void init() {
 		NeoForge.EVENT_BUS.addListener(GiftEffects::work);
 		NeoForge.EVENT_BUS.addListener(GiftEffects::resource);
+		NeoForge.EVENT_BUS.addListener(GiftEffects::refund);
 		NeoForge.EVENT_BUS.addListener(GiftEffects::damage);
 		NeoForge.EVENT_BUS.addListener(GiftEffects::heal);
 		if (GEAR) NeoForge.EVENT_BUS.addListener(GiftEffects::weapon);
@@ -114,15 +117,27 @@ final class GiftEffects {
 			return;
 		}
 		if (spirit && slots.isEquipped(SYRINX.get())) event.setDamage(event.damage() * 0.95F);
-		if (event.damage() < event.current() && slots.isEquipped(DISCORD.get()) && wearer.getRandom().nextFloat() < 0.08F) {
+		if (slots.isEquipped(DISCORD.get()) && canAvoid(event) && wearer.getRandom().nextFloat() < 0.08F) {
 			event.setDamage(0);
-			return;
 		}
-		if (spirit && event.current() > 0 && slots.isEquipped(HARMONY.get())) {
-			event.setDamage(event.damage() - Math.min(event.current(), event.damage()) * 0.2F);
-			wearer.getPersistentData().putLong(HARMONY_UNTIL, wearer.level().getGameTime() + 60);
-			apply(wearer, Attributes.ATTACK_SPEED, HARMONY_SPEED, true);
-		}
+	}
+
+	private static boolean canAvoid(ResourceDamageEvent event) {
+		if (event.resource() == ResourceDamageEvent.Resource.SOUL) return event.damage() < event.current();
+		var wearer = event.target();
+		var state = wearer.getExistingDataOrNull(CombatAttachments.BREAK);
+		if (state != null && state.getBooleanOr("panic_broken", false)) return false;
+		double maximum = wearer.getAttributeValue(CombatAttributes.MAX_RATIONALITY);
+		return maximum > 0 && event.current() - event.damage() > -maximum;
+	}
+
+	private static void refund(ResourceDamageEvent.Loss event) {
+		if (event.resource() != ResourceDamageEvent.Resource.SPIRIT) return;
+		var wearer = event.target();
+		if (!wearer.isAlive() || CuriosApi.getCuriosInventory(wearer).filter(slots -> slots.isEquipped(HARMONY.get())).isEmpty()) return;
+		CombatResources.restore(wearer, event.resource(), event.amount() * 0.2F);
+		wearer.getPersistentData().putLong(HARMONY_UNTIL, wearer.level().getGameTime() + 60);
+		apply(wearer, Attributes.ATTACK_SPEED, HARMONY_SPEED, true);
 	}
 
 	static void tick(SlotContext context, ItemStack stack, boolean removed) {
