@@ -16,6 +16,8 @@ import org.unitego.seedoflight.api.animation.pose.LcSkeletalPose;
 import org.unitego.seedoflight.api.animation.pose.LcSkeleton;
 import org.unitego.seedoflight.api.transform.LcTransform;
 import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.SlotResult;
+import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -26,6 +28,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 record BackMotion(long identity, int clip, long start, int targetId, UUID target) {
+	private static final List<String> SLOTS = List.of(GiftItems.LEFT_BACK, GiftItems.RIGHT_BACK);
 	static final int FIRST = 12;
 	static final int LAST = 15;
 	static final int DURATION = 25;
@@ -105,9 +108,31 @@ record BackMotion(long identity, int clip, long start, int targetId, UUID target
 		return pose;
 	}
 
+	// 只用当前槽内容跳过无背饰玩家的模型提取，最终外观由 Curios 的渲染快照决定。
+	static boolean hasBack(ICuriosItemHandler inventory) {
+		var slots = inventory.getCurios();
+		var back = GiftItems.BACK.get();
+		for (var name : SLOTS) {
+			var slot = slots.get(name);
+			if (slot == null) continue;
+			var equipped = slot.getStacks();
+			var cosmetic = slot.getCosmeticStacks();
+			for (int index = 0; index < equipped.getSlots(); index++) {
+				if (equipped.getStackInSlot(index).is(back) || cosmetic.getStackInSlot(index).is(back)) return true;
+			}
+		}
+		return false;
+	}
+
+	static boolean visible(SlotResult slot) {
+		var context = slot.slotContext();
+		return SLOTS.contains(context.identifier()) && (context.cosmetic() || context.visible())
+				&& slot.stack().is(GiftItems.BACK.get());
+	}
+
 	static LcSkeletalPose render(ItemStack stack, SlotContext slot, float partial) {
 		var owner = slot.entity();
-		boolean left = slot.identifier().equals("ego_curios_left_back");
+		boolean left = slot.identifier().equals(GiftItems.LEFT_BACK);
 		var pose = left ? Rig.LEFT : Rig.RIGHT;
 		var active = owner.getExistingDataOrNull(BackCompanion.MOTIONS);
 		if (active == null) return pose;

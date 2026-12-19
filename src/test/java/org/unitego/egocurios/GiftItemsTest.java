@@ -1,5 +1,6 @@
 package org.unitego.egocurios;
 
+import com.geckolib.animatable.GeoItem;
 import com.google.gson.JsonParser;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentMap;
@@ -48,6 +49,7 @@ import org.unitego.seedoflight.api.virtue.VirtueRequirements;
 import org.unitego.seedoflight.api.virtue.VirtueType;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
+import top.theillusivec4.curios.api.SlotResult;
 import top.theillusivec4.curios.api.common.DropRule;
 import top.theillusivec4.curios.api.type.capability.ICurioItem;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
@@ -254,6 +256,60 @@ class GiftItemsTest {
 				assertEquals(-17, CombatResources.balance(wearer, ResourceDamageEvent.Resource.SPIRIT));
 			}
 		}
+	}
+
+	@Test void firstPersonBackUsesTheCurrentFunctionalOrCosmeticSlotAndOnlyItsDisplayedStack() {
+		var wearer = mock(LivingEntity.class);
+		when(wearer.level()).thenReturn(mock(ServerLevel.class));
+		var inventory = inventory(wearer, GiftItems.LEFT_BACK, GiftItems.RIGHT_BACK);
+		var stack = stack(GiftItems.BACK.get());
+		var cosmetic = inventory.getStacksHandler(GiftItems.RIGHT_BACK).orElseThrow().getCosmeticStacks();
+		assertFalse(BackMotion.hasBack(inventory));
+		cosmetic.setStackInSlot(0, stack);
+		assertTrue(BackMotion.hasBack(inventory));
+		cosmetic.setStackInSlot(0, ItemStack.EMPTY);
+		assertFalse(BackMotion.hasBack(inventory));
+		inventory.setEquippedCurio(GiftItems.LEFT_BACK, 0, stack);
+		assertTrue(BackMotion.hasBack(inventory));
+		var left = new SlotContext(GiftItems.LEFT_BACK, wearer, 0, false, true);
+		var hidden = new SlotContext(GiftItems.LEFT_BACK, wearer, 0, false, false);
+		var appearance = new SlotContext(GiftItems.RIGHT_BACK, wearer, 0, true, false);
+		assertTrue(BackMotion.visible(new SlotResult(left, stack)));
+		assertTrue(BackMotion.visible(new SlotResult(appearance, stack)));
+		assertFalse(BackMotion.visible(new SlotResult(hidden, stack)));
+		assertFalse(BackMotion.visible(new SlotResult(appearance, stack(GiftItems.PARADISE.get()))));
+		assertFalse(BackMotion.visible(new SlotResult(new SlotContext("ego_curios_head", wearer, 0, true, true), stack)));
+		inventory.setEquippedCurio(GiftItems.LEFT_BACK, 0, ItemStack.EMPTY);
+		assertFalse(BackMotion.hasBack(inventory));
+	}
+
+	@Test void wearableSamplingMasksTheOppositeSideAndReusesTheSameAttackAtTheSamePartialTick() {
+		var wearer = mock(LivingEntity.class);
+		var level = mock(ServerLevel.class);
+		when(wearer.level()).thenReturn(level);
+		when(wearer.getScale()).thenReturn(1F);
+		when(wearer.getPosition(0.5F)).thenReturn(Vec3.ZERO);
+		when(level.getGameTime()).thenReturn(12L);
+		var back = stack(GiftItems.BACK.get());
+		var left = new SlotContext(GiftItems.LEFT_BACK, wearer, 0, false, true);
+		var right = new SlotContext(GiftItems.RIGHT_BACK, wearer, 0, true, true);
+		var leftIdle = BackMotion.render(back, left, 0.5F);
+		var rightIdle = BackMotion.render(back, right, 0.5F);
+		for (var height : List.of("upper", "middle", "lower")) {
+			// 模型左右命名反向，左槽隐藏名为 left 的三条触手。
+			assertEquals(Vec3.ZERO, leftIdle.get("left_" + height + "_tentacle_root").scale());
+			assertEquals(Vec3.ZERO, rightIdle.get("right_" + height + "_tentacle_root").scale());
+		}
+		assertEquals(3, leftIdle.bones().size());
+		assertEquals(3, rightIdle.bones().size());
+		var motion = new BackMotion(GeoItem.getId(back), 0, 0, 9, UUID.randomUUID());
+		when(wearer.getExistingDataOrNull(BackCompanion.MOTIONS)).thenReturn(List.of(motion));
+		var attack = BackMotion.render(back, left, 0.5F);
+		assertNotEquals(leftIdle, attack);
+		assertEquals(attack, BackMotion.render(back, left, 0.5F));
+		assertEquals(rightIdle, BackMotion.render(back, right, 0.5F));
+		when(level.getGameTime()).thenReturn((long) BackMotion.DURATION);
+		assertEquals(leftIdle, BackMotion.render(back, left, 0.5F));
 	}
 
 	@Test void backSlotsDoNotShareCooldownOrRepeatAContact() {
