@@ -13,6 +13,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredItem;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -45,6 +46,7 @@ final class GiftEffects {
 	private static final Identifier DA_CAPO_SUIT = id("da_capo_suit");
 	private static final Identifier NOISE_SUIT = id("noise_suit");
 	private static final Identifier PINK_SUIT = id("pink_suit");
+	private static final Identifier LEGACY_DA_CAPO = id("equipment/da_capo_absorption");
 	private static final AttributeModifier HARMONY_SPEED = attribute("harmony_speed", 0.10);
 	private static final AttributeModifier SANGUINE_SPEED = attribute("equipment/sanguine_speed", 0.10);
 	private static final AttributeModifier NOISE_SPEED = attribute("equipment/noise_speed", 0.10);
@@ -70,6 +72,12 @@ final class GiftEffects {
 		if (GEAR) NeoForge.EVENT_BUS.addListener(GiftEffects::weapon);
 	}
 
+	private static boolean equipped(ICuriosItemHandler slots, DeferredItem<Gift> gift) {
+		// Curios 15 按物品缓存整刻的结果，谓词重载直接读取当前启用的功能槽。
+		var item = gift.get();
+		return slots.isEquipped(stack -> stack.is(item));
+	}
+
 	private static boolean worn(ICuriosItemHandler slots, Identifier id) {
 		if (!GEAR) return false;
 		var handler = slots.getStacksHandler("ego_curios_suit").orElse(null);
@@ -89,12 +97,12 @@ final class GiftEffects {
 		var slots = CuriosApi.getCuriosInventory(event.worker()).orElse(null);
 		if (slots == null) return;
 		var job = event.assignment();
-		if (ONE_SIN.equals(job.species()) && slots.isEquipped(PENITENCE.get())) event.add(0, 10);
-		if (TEDDY.equals(job.species()) && slots.isEquipped(BEAR.get())) event.add(0, 10);
-		if (INSIGHT.equals(job.workType()) && slots.isEquipped(GRINDER.get())) event.add(0, 3);
-		if (REPRESSION.equals(job.workType()) && slots.isEquipped(JUSTITIA.get())) event.add(0, 6);
-		if (INSTINCT.equals(job.workType()) && slots.isEquipped(GOLD.get())) event.add(0, 6);
-		if (slots.isEquipped(SANGUINE.get()) && holding(event.worker(), SANGUINE_WEAPON)) event.add(-10, -10);
+		if (ONE_SIN.equals(job.species()) && equipped(slots, PENITENCE)) event.add(0, 10);
+		if (TEDDY.equals(job.species()) && equipped(slots, BEAR)) event.add(0, 10);
+		if (INSIGHT.equals(job.workType()) && equipped(slots, GRINDER)) event.add(0, 3);
+		if (REPRESSION.equals(job.workType()) && equipped(slots, JUSTITIA)) event.add(0, 6);
+		if (INSTINCT.equals(job.workType()) && equipped(slots, GOLD)) event.add(0, 6);
+		if (equipped(slots, SANGUINE) && holding(event.worker(), SANGUINE_WEAPON)) event.add(-10, -10);
 	}
 
 	private static void weapon(EquipmentDamageEvent event) {
@@ -103,26 +111,26 @@ final class GiftEffects {
 		if (!eye && !STEM_WEAPON.equals(type) && !PINK_WEAPON.equals(type)) return;
 		var slots = CuriosApi.getCuriosInventory(event.wearer()).orElse(null);
 		if (slots == null) return;
-		if (eye && slots.isEquipped(EYE.get())) {
+		if (eye && equipped(slots, EYE)) {
 			var hand = event.wearer().getMainHandItem();
 			if (event.weapon() == hand || event.weapon() != event.wearer().getOffhandItem()
 					&& ItemStack.isSameItemSameComponents(event.weapon(), hand)) event.setAmount(event.amount() * 1.05F);
-		} else if (STEM_WEAPON.equals(type) && slots.isEquipped(STEM.get())) event.setAmount(event.amount() + 5);
-		else if (PINK_WEAPON.equals(type) && slots.isEquipped(PINK.get()) && worn(slots, PINK_SUIT)) event.setAmount(event.amount() * 1.15F);
+		} else if (STEM_WEAPON.equals(type) && equipped(slots, STEM)) event.setAmount(event.amount() + 5);
+		else if (PINK_WEAPON.equals(type) && equipped(slots, PINK) && worn(slots, PINK_SUIT)) event.setAmount(event.amount() * 1.15F);
 	}
 
 	private static void damage(LivingDamageEvent.Pre event) {
 		var wearer = event.getEntity();
 		float amount = event.getNewDamage();
 		if (amount > 0 && amount < wearer.getHealth() && CuriosApi.getCuriosInventory(wearer)
-				.filter(slots -> slots.isEquipped(DISCORD.get())).isPresent() && wearer.getRandom().nextFloat() < 0.08F) {
+				.filter(slots -> equipped(slots, DISCORD)).isPresent() && wearer.getRandom().nextFloat() < 0.08F) {
 			event.setNewDamage(0);
 		}
 	}
 
 	private static void heal(LivingHealEvent event) {
 		if (!event.getEntity().level().isClientSide() && CuriosApi.getCuriosInventory(event.getEntity())
-				.filter(slots -> slots.isEquipped(MIMICRY.get())).isPresent()) event.setAmount(event.getAmount() * 1.05F);
+				.filter(slots -> equipped(slots, MIMICRY)).isPresent()) event.setAmount(event.getAmount() * 1.05F);
 	}
 
 	private static void resource(ResourceDamageEvent event) {
@@ -130,12 +138,12 @@ final class GiftEffects {
 		var slots = CuriosApi.getCuriosInventory(wearer).orElse(null);
 		if (slots == null || event.damage() <= 0) return;
 		boolean spirit = event.resource() == ResourceDamageEvent.Resource.SPIRIT;
-		if (spirit && slots.isEquipped(DA_CAPO.get()) && worn(slots, DA_CAPO_SUIT)) {
+		if (spirit && equipped(slots, DA_CAPO) && worn(slots, DA_CAPO_SUIT)) {
 			event.setDamage(-event.damage());
 			return;
 		}
-		if (spirit && slots.isEquipped(SYRINX.get())) event.setDamage(event.damage() * 0.95F);
-		if (slots.isEquipped(DISCORD.get()) && canAvoid(event) && wearer.getRandom().nextFloat() < 0.08F) {
+		if (spirit && equipped(slots, SYRINX)) event.setDamage(event.damage() * 0.95F);
+		if (equipped(slots, DISCORD) && canAvoid(event) && wearer.getRandom().nextFloat() < 0.08F) {
 			event.setDamage(0);
 		}
 	}
@@ -152,7 +160,7 @@ final class GiftEffects {
 	private static void refund(ResourceDamageEvent.Loss event) {
 		if (event.resource() != ResourceDamageEvent.Resource.SPIRIT) return;
 		var wearer = event.target();
-		if (!wearer.isAlive() || CuriosApi.getCuriosInventory(wearer).filter(slots -> slots.isEquipped(HARMONY.get())).isEmpty()) return;
+		if (!wearer.isAlive() || CuriosApi.getCuriosInventory(wearer).filter(slots -> equipped(slots, HARMONY)).isEmpty()) return;
 		CombatResources.restore(wearer, event.resource(), event.amount() * 0.2F);
 		wearer.setData(HARMONY_UNTIL, wearer.level().getGameTime() + 60);
 		apply(wearer, Attributes.ATTACK_SPEED, HARMONY_SPEED, true);
@@ -164,7 +172,11 @@ final class GiftEffects {
 			return;
 		}
 		var wearer = context.entity();
-		if (stack.is(GALAXY.get())) {
+		if (stack.is(DA_CAPO.get())) {
+			// 旧档曾用负承伤系数模拟吸收，保留它会绕过整甲条件。
+			var spirit = wearer.getAttribute(CombatAttributes.SPIRIT);
+			if (spirit != null && spirit.hasModifier(LEGACY_DA_CAPO)) spirit.removeModifier(LEGACY_DA_CAPO);
+		} else if (stack.is(GALAXY.get())) {
 			HealingTimers.tick(context, stack, removed);
 		} else if (stack.is(HARMONY.get())) {
 			var until = wearer.getExistingDataOrNull(HARMONY_UNTIL);

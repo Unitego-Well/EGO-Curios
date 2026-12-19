@@ -129,7 +129,7 @@ final class BackCompanion {
 		var mount = state.mounts.get(key);
 		boolean replaced = mount != null && (mount.identity != identity || now - mount.touched > 1);
 		if (mount == null || replaced) {
-			mount = new Mount(identity, key.name.equals("ego_curios_left_back"));
+			mount = new Mount(identity, key.name.equals(GiftItems.LEFT_BACK));
 			state.mounts.put(key, mount);
 			if (replaced) state.publish(owner);
 		}
@@ -163,7 +163,7 @@ final class BackCompanion {
 		Mount chosen = null;
 		int index = -1;
 		int count = 0;
-		for (var worn : inventory.findCurios(GiftItems.BACK.get())) {
+		for (var worn : inventory.findCurios(stack -> stack.is(GiftItems.BACK.get()))) {
 			var slot = worn.slotContext();
 			if (slot.cosmetic()) continue;
 			var mount = mounts.get(new Slot(slot.identifier(), slot.index()));
