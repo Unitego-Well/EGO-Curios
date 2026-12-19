@@ -23,6 +23,7 @@ import org.unitego.seedoflight.api.combat.CombatResources;
 import org.unitego.seedoflight.api.combat.EquipmentDamageEvent;
 import org.unitego.seedoflight.api.combat.ResourceDamageEvent;
 import org.unitego.seedoflight.api.containment.WorkModifiersEvent;
+import org.unitego.seedoflight.api.virtue.VirtueRequirements;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
 import top.theillusivec4.curios.api.type.capability.ICuriosItemHandler;
@@ -70,7 +71,14 @@ final class GiftEffects {
 	}
 
 	private static boolean worn(ICuriosItemHandler slots, Identifier id) {
-		return GEAR && BuiltInRegistries.ITEM.getOptional(id).filter(slots::isEquipped).isPresent();
+		if (!GEAR) return false;
+		var handler = slots.getStacksHandler("ego_curios_suit").orElse(null);
+		if (handler == null || handler.getStacks().getSlots() == 0) return false;
+		var active = handler.getActiveStates();
+		if (!active.isEmpty() && !active.getFirst()) return false;
+		var suit = handler.getStacks().getStackInSlot(0);
+		return BuiltInRegistries.ITEM.getOptional(id).filter(suit::is).isPresent()
+				&& VirtueRequirements.NONE.forStack(suit).canUse(slots.getWearer());
 	}
 
 	private static boolean holding(LivingEntity wearer, Identifier id) {

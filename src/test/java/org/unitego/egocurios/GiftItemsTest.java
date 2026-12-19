@@ -1,6 +1,14 @@
 package org.unitego.egocurios;
 
 import net.minecraft.core.Holder;
+import net.minecraft.core.NonNullList;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.world.item.component.CustomData;
+import org.unitego.seedoflight.api.combat.EquipmentComponents;
+import org.unitego.seedoflight.api.virtue.VirtueRequirements;
+import org.unitego.seedoflight.api.virtue.VirtueType;
+import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
+import top.theillusivec4.curios.api.type.inventory.IDynamicStackHandler;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -46,6 +54,41 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class GiftItemsTest {
+	@Test void daCapoNeedsAnActiveSuitAndCurrentVirtueRating() {
+		var wearer = mock(LivingEntity.class);
+		var inventory = mock(ICuriosItemHandler.class);
+		when(inventory.getWearer()).thenReturn(wearer);
+		when(inventory.isEquipped(GiftItems.DA_CAPO.get())).thenReturn(true);
+		var spirit = ResourceDamageEvent.Resource.SPIRIT;
+		try (var api = mockStatic(CuriosApi.class)) {
+			api.when(() -> CuriosApi.getCuriosInventory(wearer)).thenReturn(Optional.of(inventory));
+			assertEquals(3, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, 10, 3)).damage());
+			if (!ModList.get().isLoaded("ego_equipment")) return;
+			var item = BuiltInRegistries.ITEM.getOptional(Identifier.parse("lobecorp:da_capo_suit")).orElseThrow();
+			var suit = new ItemStack(Holder.direct(item, DataComponentMap.EMPTY));
+			var requirement = VirtueRequirements.fromLegacy(2, 0, 0, 0, 0);
+			var encoded = VirtueRequirements.CODEC.encodeStart(NbtOps.INSTANCE, requirement).getOrThrow();
+			suit.set(EquipmentComponents.REQUIREMENTS.get(), CustomData.of(encoded.asCompound().orElseThrow()));
+			var points = new AttributeInstance(VirtueType.FORTITUDE.attribute(), ignored -> {});
+			when(wearer.getAttribute(VirtueType.FORTITUDE.attribute())).thenReturn(points);
+			var slot = mock(ICurioStacksHandler.class);
+			var stacks = mock(IDynamicStackHandler.class);
+			var active = NonNullList.withSize(1, true);
+			when(inventory.getStacksHandler("ego_curios_suit")).thenReturn(Optional.of(slot));
+			when(slot.getActiveStates()).thenReturn(active);
+			when(slot.getStacks()).thenReturn(stacks);
+			when(stacks.getSlots()).thenReturn(1);
+			when(stacks.getStackInSlot(0)).thenReturn(suit);
+			points.setBaseValue(30);
+			assertEquals(-3, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, 10, 3)).damage());
+			points.setBaseValue(29);
+			assertEquals(3, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, 10, 3)).damage());
+			points.setBaseValue(30);
+			active.set(0, false);
+			assertEquals(3, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, 10, 3)).damage());
+		}
+	}
+
 	@Test void galaxyRequiresOneHundredInjuredTicksOnTheSameStackAndSlot() {
 		var wearer = mock(LivingEntity.class);
 		var healing = new HealingTimers();
