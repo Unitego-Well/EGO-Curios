@@ -18,6 +18,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.unitego.seedoflight.api.combat.ResourceBreaks;
 import org.unitego.seedoflight.api.combat.CombatRelations;
 import org.unitego.seedoflight.api.combat.CombatResources;
 import org.unitego.seedoflight.api.combat.CombatShields;
@@ -136,6 +137,7 @@ final class BackCompanion {
 			if (target != null && level.getEntity(target.target()) instanceof LivingEntity victim && valid(owner, victim)
 					&& target.touches((int) (now - target.start()), BackMotion.root(owner, owner.position()), victim.getBoundingBox())) {
 				mount.hit[index] = true;
+				if (ResourceBreaks.preventsCombat(owner)) continue;
 				float base = (float) owner.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.25F;
 				if (base <= 0) continue;
 				float amount = CombatResources.resolve(victim, Map.of(Channel.EROSION, base));
