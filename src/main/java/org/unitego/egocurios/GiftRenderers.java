@@ -8,7 +8,7 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.phys.HitResult;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
@@ -21,6 +21,7 @@ import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.client.event.RenderHandEvent;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import org.unitego.seedoflight.api.client.FirstPersonHands;
+import org.unitego.seedoflight.api.client.GeoAssets;
 import org.unitego.seedoflight.api.client.WearableRenderer;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.client.ICurioRenderer;
@@ -79,14 +80,23 @@ public final class GiftRenderers {
 	@SubscribeEvent public static void setup(FMLClientSetupEvent event) {
 		if (ModList.get().isLoaded("lobecorp")) return;
 		event.enqueueWork(() -> {
-			for (var holder : List.of(GiftItems.LOVE, GiftItems.MAGIC, GiftItems.BACK, GiftItems.PARADISE)) {
-				var item = holder.get();
+			for (var holder : GiftItems.ITEMS.getEntries()) {
+				if (!(holder.get() instanceof GiftItems.Gift item)) continue;
 				var model = holder.getId().withPrefix("curio/");
-				var slots = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST);
-				if (holder == GiftItems.BACK) {
-					ICurioRenderer.register(item, () -> new WearableRenderer<>(item, model, List.of(EquipmentSlot.CHEST), BackMotion::render));
-				} else ICurioRenderer.register(item, () -> new WearableRenderer<>(item, model, slots));
+				ICurioRenderer.register(item, () -> renderer(item, model));
 			}
 		});
+	}
+
+	private static ICurioRenderer renderer(GiftItems.Gift item, Identifier model) {
+		// Curios 在每次重载的 AddLayers 阶段重新调用工厂，资源包可补齐任意饰品。
+		var resources = Minecraft.getInstance().getResourceManager();
+		var geometry = model.withPath("geckolib/models/" + model.getPath() + ".geo.json");
+		if (resources.getResource(geometry).isEmpty() || resources.getResource(GeoAssets.texture(model)).isEmpty()) {
+			return ICurioRenderer.DEFAULT;
+		}
+		var slots = List.of(item.renderSlot());
+		if (item == GiftItems.BACK.get()) return new WearableRenderer<>(item, model, slots, BackMotion::render);
+		return new WearableRenderer<>(item, model, slots);
 	}
 }

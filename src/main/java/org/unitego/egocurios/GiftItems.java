@@ -11,6 +11,7 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -34,7 +35,7 @@ import java.util.Arrays;
 import java.util.Set;
 
 final class GiftItems {
-	private static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("lobecorp");
+	static final DeferredRegister.Items ITEMS = DeferredRegister.createItems("lobecorp");
 	static final String LEFT_BACK = "ego_curios_left_back";
 	static final String RIGHT_BACK = "ego_curios_right_back";
 
@@ -246,6 +247,13 @@ final class GiftItems {
 			this.slot = slot;
 			modifiers = stats.modifiers();
 			mask = stats.mask();
+		}
+
+		EquipmentSlot renderSlot() {
+			return switch (slot) {
+				case HEADWEAR, HEAD, HINDBRAIN, EYE, FACE, CHEEK, MASK, MOUTH -> EquipmentSlot.HEAD;
+				case NECK, BROOCH, HAND, GLOVE, BACK -> EquipmentSlot.CHEST;
+			};
 		}
 
 		@Override

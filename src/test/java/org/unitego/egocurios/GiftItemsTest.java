@@ -5,14 +5,18 @@ import com.google.gson.JsonParser;
 import net.minecraft.core.Holder;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageSources;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -161,22 +165,30 @@ class GiftItemsTest {
 		when(wearer.getData(GiftEffects.HEALING)).thenReturn(healing);
 		when(wearer.getExistingDataOrNull(GiftEffects.HEALING)).thenReturn(healing);
 		var slot = new SlotContext("ego_curios_neck", wearer, 0, false, true);
+		var secondSlot = new SlotContext("ego_curios_neck", wearer, 1, false, true);
 		var cosmetic = new SlotContext("ego_curios_neck", wearer, 0, true, true);
 		var item = GiftItems.GALAXY.get();
 		var original = new ItemStack(Holder.direct(item, DataComponentMap.EMPTY));
 		var replacement = new ItemStack(Holder.direct(item, DataComponentMap.EMPTY));
+		var second = stack(item);
 		for (int tick = 0; tick < 99; tick++) item.curioTick(slot, original);
-		for (int tick = 0; tick < 99; tick++) item.curioTick(slot, replacement);
+		for (int tick = 0; tick < 99; tick++) {
+			item.curioTick(slot, replacement);
+			item.curioTick(secondSlot, second);
+		}
 		item.curioTick(cosmetic, replacement);
 		verify(wearer, never()).heal(anyFloat());
 		item.curioTick(slot, replacement);
 		for (int tick = 0; tick < 99; tick++) item.curioTick(slot, replacement);
-		item.onUnequip(slot, ItemStack.EMPTY, replacement);
+		item.onUnequip(slot, ItemStack.EMPTY, replacement.copy());
+		verify(wearer, never()).removeData(GiftEffects.HEALING);
+		item.curioTick(secondSlot, second);
+		item.onUnequip(secondSlot, ItemStack.EMPTY, second.copy());
 		for (int tick = 0; tick < 99; tick++) item.curioTick(slot, replacement);
 		when(wearer.getHealth()).thenReturn(20F, 10F);
 		item.curioTick(slot, replacement);
 		item.curioTick(slot, replacement);
-		verify(wearer).heal(1F);
+		verify(wearer, times(2)).heal(1F);
 		verify(wearer, times(2)).removeData(GiftEffects.HEALING);
 	}
 
@@ -204,6 +216,8 @@ class GiftItemsTest {
 			api.when(() -> CuriosApi.getCuriosInventory(wearer)).thenReturn(Optional.of(inventory));
 			assertEquals(0, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, -10, 9)).damage());
 			assertEquals(10, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, -10, 10)).damage());
+			when(wearer.getAttributeValue(CombatAttributes.MAX_RATIONALITY)).thenReturn(20.3D);
+			assertEquals(20.3F, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, 0, 20.3F)).damage());
 			state.putBoolean("panic_broken", true);
 			assertEquals(1, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, -10, 1)).damage());
 			assertEquals(5, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, soul, 5, 5)).damage());
@@ -337,6 +351,24 @@ class GiftItemsTest {
 		assertNull(right.contact(second, 30));
 	}
 
+	@Test void backContactAppliesTheResolvedErosionRemainderAsAPlayerSkill() {
+		var owner = mock(ServerPlayer.class);
+		var level = mock(ServerLevel.class);
+		var victim = mock(LivingEntity.class);
+		var sources = mock(DamageSources.class);
+		var damage = mock(DamageSource.class);
+		var key = ResourceKey.create(Registries.DAMAGE_TYPE, Identifier.parse("lobecorp:player_skill_erosion"));
+		when(owner.level()).thenReturn(level);
+		when(owner.damageSources()).thenReturn(sources);
+		when(sources.source(key, owner, owner)).thenReturn(damage);
+		when(owner.getAttributeValue(Attributes.ATTACK_DAMAGE)).thenReturn(8D);
+		when(victim.level()).thenReturn(level);
+		when(victim.getAttributeValue(CombatAttributes.EROSION)).thenReturn(1D);
+		when(victim.getAttributeValue(CombatAttributes.EROSION_DEFENSE)).thenReturn(0.5D);
+		BackCompanion.hit(owner, victim);
+		verify(victim).hurtServer(level, damage, 1.5F);
+	}
+
 	@Test void allSixAnimatedTipsReachOnlyInsideTheContactWindow() {
 		var root = LcTransform.identity();
 		var bounds = AABB.ofSize(new Vec3(0, 1, 2), 0.6, 1.8, 0.6);
@@ -424,6 +456,10 @@ class GiftItemsTest {
 			assertEquals(10, NeoForge.EVENT_BUS.post(lethal).getNewDamage());
 			var survivable = new LivingDamageEvent.Pre(wearer, new DamageContainer(source, 9));
 			assertEquals(0, NeoForge.EVENT_BUS.post(survivable).getNewDamage());
+			var compensationType = ResourceKey.create(Registries.DAMAGE_TYPE, Identifier.parse("lobecorp:soul_compensation"));
+			when(source.is(compensationType)).thenReturn(true);
+			var compensation = new LivingDamageEvent.Pre(wearer, new DamageContainer(source, 9));
+			assertEquals(9, NeoForge.EVENT_BUS.post(compensation).getNewDamage());
 			inventory.setEquippedCurio("ego_curios_headwear", 0, ItemStack.EMPTY);
 			assertEquals(10, NeoForge.EVENT_BUS.post(new ResourceDamageEvent(wearer, spirit, 20, 10)).damage());
 			verify(random).nextFloat();
@@ -542,6 +578,8 @@ class GiftItemsTest {
 			noise.curioTick(cosmetic, broochStack);
 			assertEquals(40, spirit.getValue());
 			inventory.setEquippedCurio(brooch.identifier(), 0, broochStack);
+			spirit.addOrUpdateTransientModifier(new AttributeModifier(Identifier.parse("lobecorp:equipment/noise_spirit"),
+					-0.1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
 			for (int tick = 0; tick < 2; tick++) {
 				sanguine.curioTick(mouth, mouthStack);
 				noise.curioTick(brooch, broochStack);
@@ -572,6 +610,7 @@ class GiftItemsTest {
 		var enderman = mock(EnderMan.class);
 		var slots = List.of("headwear", "head", "hindbrain", "eye", "face", "cheek", "mask", "mouth", "neck",
 				"brooch", "hand", "glove", "left_back", "right_back");
+		var headSlots = Set.of("headwear", "head", "hindbrain", "eye", "face", "cheek", "mask", "mouth");
 		var inventory = inventory(wearer, "ego_curios_eye");
 		var masks = Set.of(GiftItems.JUSTITIA.get(), GiftItems.SMILE.get(), GiftItems.CENSORED.get(),
 				GiftItems.TODAY_IS_EXPRESSION.get(), GiftItems.SOUND_OF_A_STAR.get());
@@ -589,6 +628,7 @@ class GiftItemsTest {
 				for (var gift : taggedGifts(identifier)) {
 					var stack = stack(gift);
 					var id = BuiltInRegistries.ITEM.getKey(gift).toString();
+					assertEquals(headSlots.contains(slot) ? EquipmentSlot.HEAD : EquipmentSlot.CHEST, gift.renderSlot(), id);
 					assertTrue(gift.canEquip(functional, stack), id);
 					assertTrue(gift.canEquip(cosmetic, stack), id);
 					assertFalse(gift.canEquip(wrong, stack), id);

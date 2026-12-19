@@ -2,7 +2,10 @@ package org.unitego.egocurios;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -33,6 +36,8 @@ import static org.unitego.egocurios.GiftItems.*;
 
 final class GiftEffects {
 	private static final boolean GEAR = ModList.get().isLoaded("ego_equipment");
+	private static final ResourceKey<DamageType> SOUL_COMPENSATION = ResourceKey.create(
+			Registries.DAMAGE_TYPE, id("soul_compensation"));
 	private static final Identifier ONE_SIN = id("one_sin_and_hundreds_of_good_deeds");
 	private static final Identifier TEDDY = id("happy_teddy_bear");
 	private static final Identifier INSTINCT = id("instinct");
@@ -120,6 +125,8 @@ final class GiftEffects {
 	}
 
 	private static void damage(LivingDamageEvent.Pre event) {
+		// 灵魂耗尽后的代偿不再参与不和的生命免伤判定。
+		if (event.getSource().is(SOUL_COMPENSATION)) return;
 		var wearer = event.getEntity();
 		float amount = event.getNewDamage();
 		if (amount > 0 && amount < wearer.getHealth() && CuriosApi.getCuriosInventory(wearer)
@@ -153,14 +160,16 @@ final class GiftEffects {
 		var wearer = event.target();
 		var state = wearer.getExistingDataOrNull(CombatAttachments.BREAK);
 		if (state != null && state.getBooleanOr("panic_broken", false)) return false;
-		double maximum = wearer.getAttributeValue(CombatAttributes.MAX_RATIONALITY);
+		// CombatResources 按 float 上限截断余额，免伤也必须使用同一恐慌边界。
+		float maximum = (float) wearer.getAttributeValue(CombatAttributes.MAX_RATIONALITY);
 		return maximum > 0 && event.current() - event.damage() > -maximum;
 	}
 
 	private static void refund(ResourceDamageEvent.Loss event) {
 		if (event.resource() != ResourceDamageEvent.Resource.SPIRIT) return;
 		var wearer = event.target();
-		if (!wearer.isAlive() || CuriosApi.getCuriosInventory(wearer).filter(slots -> equipped(slots, HARMONY)).isEmpty()) return;
+		if (wearer.level().isClientSide() || !wearer.isAlive()) return;
+		if (CuriosApi.getCuriosInventory(wearer).filter(slots -> equipped(slots, HARMONY)).isEmpty()) return;
 		CombatResources.restore(wearer, event.resource(), event.amount() * 0.2F);
 		wearer.setData(HARMONY_UNTIL, wearer.level().getGameTime() + 60);
 		apply(wearer, Attributes.ATTACK_SPEED, HARMONY_SPEED, true);
@@ -195,8 +204,11 @@ final class GiftEffects {
 
 	private static void apply(LivingEntity wearer, Holder<Attribute> type, AttributeModifier modifier, boolean active) {
 		var value = wearer.getAttribute(type);
-		if (value == null || value.hasModifier(modifier.id()) == active) return;
-		if (active) value.addOrUpdateTransientModifier(modifier);
-		else value.removeModifier(modifier.id());
+		if (value == null) return;
+		var previous = value.getModifier(modifier.id());
+		if (active && modifier.equals(previous)) return;
+		// 属性按运算类型分组，先移除同名旧修饰，避免旧乘算与新加算并存。
+		if (previous != null) value.removeModifier(previous);
+		if (active) value.addTransientModifier(modifier);
 	}
 }

@@ -1,12 +1,15 @@
 package org.unitego.egocurios;
 
 import com.geckolib.animatable.GeoItem;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -39,6 +42,8 @@ final class BackCompanion {
 	static final List<String> CLIPS = List.of("left_upper_attack", "left_middle_attack", "left_lower_attack",
 			"right_upper_attack", "right_middle_attack", "right_lower_attack");
 	private static final double RANGE = 2.6;
+	private static final ResourceKey<DamageType> PLAYER_SKILL_EROSION = ResourceKey.create(
+			Registries.DAMAGE_TYPE, Identifier.parse("lobecorp:player_skill_erosion"));
 	private static final DeferredRegister<AttachmentType<?>> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, "ego_curios");
 	static final DeferredHolder<AttachmentType<?>, AttachmentType<BackCompanion>> STATE = TYPES.register(
 			"comprehension_back", () -> AttachmentType.builder(BackCompanion::new).build());
@@ -145,13 +150,18 @@ final class BackCompanion {
 			if (target != null && level.getEntity(target.target()) instanceof LivingEntity victim && valid(owner, victim)
 					&& target.touches((int) (now - target.start()), BackMotion.root(owner, owner.position()), victim.getBoundingBox())) {
 				mount.hit[index] = true;
-				if (ResourceBreaks.preventsCombat(owner)) continue;
-				float base = (float) owner.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.25F;
-				if (base <= 0) continue;
-				float amount = CombatResources.resolve(victim, owner, Map.of(Channel.EROSION, base));
-				if (amount > 0) CombatShields.hurtResolved(level, victim, owner.damageSources().indirectMagic(owner, owner), amount);
+				hit(owner, victim);
 			}
 		}
+	}
+
+	static void hit(ServerPlayer owner, LivingEntity victim) {
+		if (ResourceBreaks.preventsCombat(owner)) return;
+		float base = (float) owner.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.25F;
+		if (base <= 0) return;
+		float amount = CombatResources.resolve(victim, owner, Map.of(Channel.EROSION, base));
+		if (amount > 0) CombatShields.hurtResolved(owner.level(), victim,
+				owner.damageSources().source(PLAYER_SKILL_EROSION, owner, owner), amount);
 	}
 
 	private void attack(ServerPlayer owner) {
