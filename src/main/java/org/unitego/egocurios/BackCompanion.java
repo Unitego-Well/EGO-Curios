@@ -14,6 +14,8 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
@@ -38,7 +40,7 @@ final class BackCompanion {
 			"right_upper_attack", "right_middle_attack", "right_lower_attack");
 	private static final double RANGE = 2.6;
 	private static final DeferredRegister<AttachmentType<?>> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, "ego_curios");
-	private static final DeferredHolder<AttachmentType<?>, AttachmentType<BackCompanion>> STATE = TYPES.register(
+	static final DeferredHolder<AttachmentType<?>, AttachmentType<BackCompanion>> STATE = TYPES.register(
 			"comprehension_back", () -> AttachmentType.builder(BackCompanion::new).build());
 	static final DeferredHolder<AttachmentType<?>, AttachmentType<List<BackMotion>>> MOTIONS = TYPES.register(
 			"back_motions", () -> AttachmentType.<List<BackMotion>>builder(() -> List.of()).sync(BackMotion.CODEC).build());
@@ -53,6 +55,12 @@ final class BackCompanion {
 
 	static void init(IEventBus bus) {
 		TYPES.register(bus);
+		NeoForge.EVENT_BUS.addListener((PlayerEvent.PlayerChangedDimensionEvent event) -> {
+			if (event.getEntity() instanceof ServerPlayer player) {
+				player.removeData(STATE);
+				player.removeData(MOTIONS);
+			}
+		});
 		bus.addListener((RegisterPayloadHandlersEvent event) -> event.registrar("1").playToServer(
 				Attack.TYPE, StreamCodec.unit(Attack.REQUEST), (message, context) -> {
 					if (context.player() instanceof ServerPlayer player && player.isAlive() && !player.isSpectator()) {
@@ -148,7 +156,7 @@ final class BackCompanion {
 
 	private void attack(ServerPlayer owner) {
 		long now = owner.level().getGameTime();
-		if (now == lastInput) return;
+		if (now == lastInput || ResourceBreaks.preventsCombat(owner)) return;
 		lastInput = now;
 		var inventory = CuriosApi.getCuriosInventory(owner).orElse(null);
 		if (inventory == null) return;

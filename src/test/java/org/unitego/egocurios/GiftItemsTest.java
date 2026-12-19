@@ -6,6 +6,10 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import top.theillusivec4.curios.api.SlotContext;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -42,6 +46,43 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class GiftItemsTest {
+	@Test void galaxyRequiresOneHundredInjuredTicksOnTheSameStackAndSlot() {
+		var wearer = mock(LivingEntity.class);
+		var healing = new HealingTimers();
+		when(wearer.level()).thenReturn(mock(ServerLevel.class));
+		when(wearer.isAlive()).thenReturn(true);
+		when(wearer.getMaxHealth()).thenReturn(20F);
+		when(wearer.getHealth()).thenReturn(10F);
+		when(wearer.getData(GiftEffects.HEALING)).thenReturn(healing);
+		when(wearer.getExistingDataOrNull(GiftEffects.HEALING)).thenReturn(healing);
+		var slot = new SlotContext("necklace", wearer, 0, false, true);
+		var cosmetic = new SlotContext("necklace", wearer, 0, true, true);
+		var item = GiftItems.GALAXY.get();
+		var original = new ItemStack(Holder.direct(item, DataComponentMap.EMPTY));
+		var replacement = new ItemStack(Holder.direct(item, DataComponentMap.EMPTY));
+		for (int tick = 0; tick < 99; tick++) item.curioTick(slot, original);
+		for (int tick = 0; tick < 99; tick++) item.curioTick(slot, replacement);
+		item.curioTick(cosmetic, replacement);
+		verify(wearer, never()).heal(anyFloat());
+		item.curioTick(slot, replacement);
+		for (int tick = 0; tick < 99; tick++) item.curioTick(slot, replacement);
+		item.onUnequip(slot, ItemStack.EMPTY, replacement);
+		for (int tick = 0; tick < 99; tick++) item.curioTick(slot, replacement);
+		when(wearer.getHealth()).thenReturn(20F, 10F);
+		item.curioTick(slot, replacement);
+		item.curioTick(slot, replacement);
+		verify(wearer).heal(1F);
+		verify(wearer, times(2)).removeData(GiftEffects.HEALING);
+	}
+
+	@Test void changingDimensionsDropsBothBackMotionAndContactState() {
+		var player = mock(ServerPlayer.class);
+		when(player.level()).thenReturn(mock(ServerLevel.class));
+		NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerChangedDimensionEvent(player, Level.OVERWORLD, Level.NETHER));
+		verify(player).removeData(BackCompanion.STATE);
+		verify(player).removeData(BackCompanion.MOTIONS);
+	}
+
 	@Test void discordRollsOnlyAboveThePanicFloorAndBeforeSoulDepletion() {
 		var wearer = mock(LivingEntity.class);
 		var state = new CompoundTag();
@@ -87,7 +128,18 @@ class GiftItemsTest {
 			data.putFloat("containment:rationality", -15);
 			CombatResources.resolve(wearer, Map.of(Channel.SPIRIT, 100F));
 			assertEquals(-19, CombatResources.balance(wearer, ResourceDamageEvent.Resource.SPIRIT));
+			verify(wearer).setData(GiftEffects.HARMONY_UNTIL, 60L);
+			when(wearer.getExistingDataOrNull(GiftEffects.HARMONY_UNTIL)).thenReturn(60L);
+			var slot = new SlotContext("necklace", wearer, 0, false, true);
+			var harmony = GiftItems.HARMONY.get();
+			var stack = new ItemStack(Holder.direct(harmony, DataComponentMap.EMPTY));
+			when(level.getGameTime()).thenReturn(59L);
+			harmony.curioTick(slot, stack);
 			assertEquals(speed.getBaseValue() + 0.1, speed.getValue(), 1e-6);
+			when(level.getGameTime()).thenReturn(60L);
+			harmony.curioTick(slot, stack);
+			assertEquals(speed.getBaseValue(), speed.getValue());
+			verify(wearer).removeData(GiftEffects.HARMONY_UNTIL);
 			CombatResources.restore(wearer, ResourceDamageEvent.Resource.SPIRIT, 4);
 			assertEquals(-15, CombatResources.balance(wearer, ResourceDamageEvent.Resource.SPIRIT));
 			var weapon = BuiltInRegistries.ITEM.getOptional(Identifier.parse("lobecorp:censored_weapon"));

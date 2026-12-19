@@ -9,7 +9,12 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
+import net.neoforged.bus.api.IEventBus;
+import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.registries.DeferredHolder;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
 import org.unitego.seedoflight.api.combat.CombatAttachments;
@@ -43,14 +48,19 @@ final class GiftEffects {
 	private static final AttributeModifier SANGUINE_SPEED = attribute("equipment/sanguine_speed", 0.10);
 	private static final AttributeModifier NOISE_SPEED = attribute("equipment/noise_speed", 0.10);
 	private static final AttributeModifier NOISE_SPIRIT = attribute("equipment/noise_spirit", -10);
-	private static final String HARMONY_UNTIL = "ego_curios:harmony_until";
+	private static final DeferredRegister<AttachmentType<?>> TYPES = DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, "ego_curios");
+	static final DeferredHolder<AttachmentType<?>, AttachmentType<Long>> HARMONY_UNTIL = TYPES.register(
+			"harmony_speed_until", () -> AttachmentType.builder(() -> 0L).build());
+	static final DeferredHolder<AttachmentType<?>, AttachmentType<HealingTimers>> HEALING = TYPES.register(
+			"curio_healing", () -> AttachmentType.builder(HealingTimers::new).build());
 
 	private static Identifier id(String path) { return Identifier.fromNamespaceAndPath("lobecorp", path); }
 	private static AttributeModifier attribute(String path, double amount) {
 		return new AttributeModifier(id(path), amount, AttributeModifier.Operation.ADD_VALUE);
 	}
 
-	static void init() {
+	static void init(IEventBus bus) {
+		TYPES.register(bus);
 		NeoForge.EVENT_BUS.addListener(GiftEffects::work);
 		NeoForge.EVENT_BUS.addListener(GiftEffects::resource);
 		NeoForge.EVENT_BUS.addListener(GiftEffects::refund);
@@ -136,7 +146,7 @@ final class GiftEffects {
 		var wearer = event.target();
 		if (!wearer.isAlive() || CuriosApi.getCuriosInventory(wearer).filter(slots -> slots.isEquipped(HARMONY.get())).isEmpty()) return;
 		CombatResources.restore(wearer, event.resource(), event.amount() * 0.2F);
-		wearer.getPersistentData().putLong(HARMONY_UNTIL, wearer.level().getGameTime() + 60);
+		wearer.setData(HARMONY_UNTIL, wearer.level().getGameTime() + 60);
 		apply(wearer, Attributes.ATTACK_SPEED, HARMONY_SPEED, true);
 	}
 
@@ -147,18 +157,12 @@ final class GiftEffects {
 		}
 		var wearer = context.entity();
 		if (stack.is(GALAXY.get())) {
-			var state = wearer.getPersistentData();
-			var key = "ego_curios:heal/" + context.identifier() + "/" + context.index();
-			if (removed || !wearer.isAlive() || wearer.getHealth() >= wearer.getMaxHealth()) state.remove(key);
-			else if (state.getIntOr(key, 0) >= 99) {
-				state.remove(key);
-				wearer.heal(1);
-			} else state.putInt(key, state.getIntOr(key, 0) + 1);
+			HealingTimers.tick(context, stack, removed);
 		} else if (stack.is(HARMONY.get())) {
-			var state = wearer.getPersistentData();
-			if (removed || state.getLongOr(HARMONY_UNTIL, 0) <= wearer.level().getGameTime()) {
+			var until = wearer.getExistingDataOrNull(HARMONY_UNTIL);
+			if (removed || until == null || until <= wearer.level().getGameTime()) {
 				apply(wearer, Attributes.ATTACK_SPEED, HARMONY_SPEED, false);
-				state.remove(HARMONY_UNTIL);
+				if (until != null) wearer.removeData(HARMONY_UNTIL);
 			}
 		} else if (stack.is(SANGUINE.get())) {
 			apply(wearer, Attributes.ATTACK_SPEED, SANGUINE_SPEED, !removed && holding(wearer, SANGUINE_WEAPON));

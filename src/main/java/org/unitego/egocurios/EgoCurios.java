@@ -22,7 +22,7 @@ public final class EgoCurios {
 	public EgoCurios(IEventBus bus) {
 		if (!ModList.get().isLoaded("lobecorp")) {
 			GiftItems.init(bus);
-			GiftEffects.init();
+			GiftEffects.init(bus);
 		}
 		NeoForge.EVENT_BUS.addListener(EgoCurios::gifts);
 		if (ModList.get().isLoaded("ego_equipment")) NeoForge.EVENT_BUS.addListener(EgoCurios::modifyDamage);
