@@ -148,7 +148,7 @@ final class BackCompanion {
 				if (ResourceBreaks.preventsCombat(owner)) continue;
 				float base = (float) owner.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.25F;
 				if (base <= 0) continue;
-				float amount = CombatResources.resolve(victim, Map.of(Channel.EROSION, base));
+				float amount = CombatResources.resolve(victim, owner, Map.of(Channel.EROSION, base));
 				if (amount > 0) CombatShields.hurtResolved(level, victim, owner.damageSources().indirectMagic(owner, owner), amount);
 			}
 		}
