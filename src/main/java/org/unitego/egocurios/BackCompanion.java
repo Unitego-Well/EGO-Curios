@@ -26,7 +26,6 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import org.unitego.seedoflight.api.combat.ResourceBreaks;
 import org.unitego.seedoflight.api.combat.CombatRelations;
 import org.unitego.seedoflight.api.combat.CombatResources;
-import org.unitego.seedoflight.api.combat.CombatShields;
 import org.unitego.seedoflight.api.containment.WorkRisk.Channel;
 import top.theillusivec4.curios.api.CuriosApi;
 import top.theillusivec4.curios.api.SlotContext;
@@ -159,9 +158,9 @@ final class BackCompanion {
 		if (ResourceBreaks.preventsCombat(owner)) return;
 		float base = (float) owner.getAttributeValue(Attributes.ATTACK_DAMAGE) * 0.25F;
 		if (base <= 0) return;
-		float amount = CombatResources.resolve(victim, owner, Map.of(Channel.EROSION, base));
-		if (amount > 0) CombatShields.hurtResolved(owner.level(), victim,
-				owner.damageSources().source(PLAYER_SKILL_EROSION, owner, owner), amount);
+
+		CombatResources.prepare(victim, owner, Map.of(Channel.EROSION, base))
+				.hurt(owner.level(), owner.damageSources().source(PLAYER_SKILL_EROSION, owner, owner));
 	}
 
 	private void attack(ServerPlayer owner) {
